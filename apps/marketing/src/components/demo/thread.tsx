@@ -1,18 +1,21 @@
 import {
+  ChevronDownIcon,
+  ChevronUpIcon,
   ForwardIcon,
   PaperclipIcon,
   ReplyAllIcon,
   ReplyIcon,
   TagIcon,
 } from "lucide-react"
-import { useState } from "react"
-import { ACCOUNTS, avatarColor, initials, longDate } from "./mail"
-import type { Message, Thread } from "./mail"
+import { Fragment, useState } from "react"
+import { ACCOUNTS, avatarColor, fullDate, initials, longDate } from "./mail"
+import type { Message, Named, Thread } from "./mail"
 import {
   AttachmentCard,
   Avatar,
   Chip,
   IconButton,
+  NameLine,
   PlainButton,
   StarButton,
   cn,
@@ -56,11 +59,18 @@ export function ThreadView({
             <h2 className="text-[24px] leading-tight font-semibold text-(--foreground)">
               {thread.subject}
             </h2>
-            <p className="mt-1.5 text-[12px] text-(--muted-foreground)">
-              {thread.with.name}{" "}
-              <span className="text-(--muted-stronger-foreground)">to</span>{" "}
-              {me}
-            </p>
+            <NameLine
+              names={[
+                {
+                  label: thread.with.name,
+                  email: thread.with.email,
+                  then: " to",
+                },
+                { label: me, email: me, then: "" },
+              ]}
+              onOpen={onNotInDemo}
+              className="mt-1.5 text-[12px] text-(--muted-foreground)"
+            />
           </div>
           <StarButton starred={thread.starred} onClick={onStar} />
         </div>
@@ -140,34 +150,22 @@ function MessageView({
   onOpen: () => void
   onNotInDemo: () => void
 }) {
+  const [details, setDetails] = useState(false)
   const from = message.mine ? { name: "me", email: me } : thread.with
-  const to = message.mine ? thread.with.email : me
-  const date =
-    now && longDate(new Date(now.getTime() - message.ago * 60_000), now)
-
-  const sender = (
-    <>
-      <Avatar
-        initials={message.mine ? "S" : initials(from.name)}
-        color={avatarColor(from.email)}
-      />
-      <div className="min-w-0">
-        <p
-          className={cn(
-            "truncate text-[14px]",
-            open
-              ? "font-semibold text-(--foreground)"
-              : "text-(--muted-foreground) group-hover/line:text-(--foreground)"
-          )}
-        >
-          {from.name}
-        </p>
-        <p className="truncate text-[12px] text-(--muted-stronger-foreground)">
-          {open ? `to ${to}` : message.text}
-        </p>
-      </div>
-    </>
-  )
+  const sent = now && new Date(now.getTime() - message.ago * 60_000)
+  const date = sent && longDate(sent, now)
+  const mine: Named = { label: me, email: me, then: "" }
+  const theirs: Named = {
+    label: thread.with.name,
+    email: thread.with.email,
+    then: "",
+  }
+  const rows: { label: string; people?: Named[]; text?: string }[] = [
+    { label: "from", people: [message.mine ? mine : theirs] },
+    { label: "to", people: [message.mine ? theirs : mine] },
+    ...(sent ? [{ label: "date", text: fullDate(sent) }] : []),
+  ]
+  const Chevron = details ? ChevronUpIcon : ChevronDownIcon
 
   return (
     <section
@@ -177,22 +175,56 @@ function MessageView({
         className="group/line flex cursor-default items-center gap-3"
         onClick={onOpen}
       >
+        <Avatar
+          initials={message.mine ? "S" : initials(from.name)}
+          color={avatarColor(from.email)}
+        />
         {open ? (
-          <div className="flex min-w-0 flex-1">
-            <PlainButton
-              flush
-              title={from.email}
-              onClick={(event) => {
-                event.stopPropagation()
-                onNotInDemo()
-              }}
-              className="min-w-0 gap-3 text-left"
-            >
-              {sender}
-            </PlainButton>
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-baseline gap-1.5">
+              <PlainButton
+                flush
+                title={from.email}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onNotInDemo()
+                }}
+                className="min-w-0 text-[14px] font-semibold text-(--foreground)"
+              >
+                <span className="truncate">{from.name}</span>
+              </PlainButton>
+              {!message.mine && (
+                <span className="truncate text-[12px] text-(--muted-stronger-foreground)">
+                  {from.email}
+                </span>
+              )}
+            </div>
+            <div className="flex min-w-0">
+              <PlainButton
+                flush
+                title={details ? "Hide details" : "Show details"}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  setDetails((shown) => !shown)
+                }}
+                className="min-w-0 gap-1 text-[12px] text-(--muted-stronger-foreground)"
+              >
+                <span className="truncate">
+                  to {message.mine ? thread.with.name : me}
+                </span>
+                <Chevron className="size-3 shrink-0" strokeWidth={2} />
+              </PlainButton>
+            </div>
           </div>
         ) : (
-          <div className="flex min-w-0 flex-1 items-center gap-3">{sender}</div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[14px] text-(--muted-foreground) group-hover/line:text-(--foreground)">
+              {from.name}
+            </p>
+            <p className="truncate text-[12px] text-(--muted-stronger-foreground)">
+              {message.text}
+            </p>
+          </div>
         )}
         {attachment && (
           <PaperclipIcon
@@ -206,6 +238,27 @@ function MessageView({
       </div>
       {open && (
         <div className="pl-[46px]">
+          {details && (
+            <div className="mt-2 grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1 text-[12px]">
+              {rows.map((row) => (
+                <Fragment key={row.label}>
+                  <span className="text-right text-(--muted-stronger-foreground)">
+                    {row.label}
+                  </span>
+                  {row.people ? (
+                    <NameLine
+                      names={row.people}
+                      addresses
+                      onOpen={onNotInDemo}
+                      className="text-(--foreground)"
+                    />
+                  ) : (
+                    <span className="text-(--foreground)">{row.text}</span>
+                  )}
+                </Fragment>
+              ))}
+            </div>
+          )}
           <p className="mt-3 text-[15px] leading-[1.55] text-(--foreground)">
             {message.text}
           </p>

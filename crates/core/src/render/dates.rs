@@ -42,6 +42,14 @@ where
     date.format("%b %-d, %Y, %-I:%M %p").to_string()
 }
 
+/// A message's date in its details: "Sat, Nov 28, 2026 at 5:57 PM".
+pub fn full<Tz: TimeZone>(ms: i64, zone: &Tz) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    local(ms, zone).format("%a, %b %-d, %Y at %-I:%M %p").to_string()
+}
+
 /// How a reply introduces what it quotes: "Mar 3, 2024 at 9:41 AM".
 pub fn quoted<Tz: TimeZone>(ms: i64, zone: &Tz) -> String
 where

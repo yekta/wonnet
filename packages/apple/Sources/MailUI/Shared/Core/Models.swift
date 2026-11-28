@@ -81,7 +81,10 @@ struct MessageItem: Codable, Identifiable, Hashable {
     let fromName: String
     let fromEmail: String
     let initials: String
+    /// "to Ann Lee, cy@example.com"; it shows or hides `details`.
     let to: String
+    /// From, to, cc and the full date, with whole addresses.
+    let details: [DetailRow]
     let date: String
     let snippet: String
     let unread: Bool
@@ -131,9 +134,8 @@ struct Conversation: Codable, Identifiable, Hashable {
     let accountId: String
     let color: String
     let subject: String
-    /// Who wrote in the thread, and who they wrote to.
-    let from: String
-    let to: String
+    /// Who wrote in the thread and who they wrote to, "Roger Cotes to me@example.com".
+    let participants: [Named]
     let starred: Bool
     let unread: Bool
     let muted: Bool
@@ -145,6 +147,21 @@ struct Conversation: Codable, Identifiable, Hashable {
     /// The person the thread is with, for the contact pane.
     let person: String?
     let messages: [MessageItem]
+}
+
+/// A name in a line of names, and what follows it: ",", " &", " to" or nothing.
+struct Named: Codable, Hashable {
+    /// The name, or the address when there is none.
+    let label: String
+    let email: String
+    let then: String
+}
+
+/// A line of a message's details: "to" and its people, or "date" and its text.
+struct DetailRow: Codable, Hashable {
+    let label: String
+    let people: [Named]
+    let text: String
 }
 
 struct LabelChip: Codable, Hashable, Identifiable {

@@ -81,6 +81,7 @@ pub struct MessageItem {
     pub from_email: String,
     pub initials: String,
     pub to: String,
+    pub details: Vec<DetailRow>,
     pub date: String,
     pub snippet: String,
     pub unread: bool,
@@ -91,6 +92,23 @@ pub struct MessageItem {
     pub blocked_images: bool,
     pub designed: bool,
     pub attachments: Vec<Attachment>,
+}
+
+/// A name in a line of names, and what follows it: ",", " &", " to" or nothing.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Named {
+    /// The name; the address when there is none.
+    pub label: String,
+    pub email: String,
+    pub then: String,
+}
+
+/// A line of a message's details: "to" and its people, or "date" and its text.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct DetailRow {
+    pub label: String,
+    pub people: Vec<Named>,
+    pub text: String,
 }
 
 /// A line of a page's placeholder: text of so many characters, or an image.
@@ -107,8 +125,7 @@ pub struct Conversation {
     pub account_id: String,
     pub color: String,
     pub subject: String,
-    pub from: String,
-    pub to: String,
+    pub participants: Vec<Named>,
     pub starred: bool,
     pub unread: bool,
     pub muted: bool,

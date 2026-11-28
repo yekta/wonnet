@@ -292,6 +292,7 @@ fun <T> ChoiceMenu(options: List<T>, selected: T, title: (T) -> String, size: Co
  * A button that is only its content: a star, a sender's name, a word in a toast. It still hovers,
  * presses and disables as the others do, and is never under the smallest control in height.
  * `tint` is the colour it hovers in, as a wash of it; `round` washes a round thing in a circle.
+ * `flush` is pressed with room all round and pulled out by it, its wash hugging the words: a name.
  */
 @Composable
 fun PlainButton(
@@ -306,19 +307,29 @@ fun PlainButton(
 ) {
     Pressable(onClick, if (flush) modifier.pullOut(Space.xs, Space.xs) else modifier, enabled, help = help) { hovered ->
         val fill = if (!hovered) Color.Transparent else tint?.opacity(Opacity.colorTint)?.color ?: hoverFill.color
-        val shape = when {
-            round -> CircleShape
-            flush -> RoundedCornerShape(Radius.md)
-            else -> RoundedCornerShape(Radius.sm)
+        val shape = if (round) CircleShape else RoundedCornerShape(Radius.sm)
+        if (!flush) {
+            Row(
+                Modifier
+                    .defaultMinSize(ControlSize.Small.scaled, ControlSize.Small.scaled)
+                    .background(fill, shape)
+                    .padding(horizontal = Space.xxs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) { content(hovered) }
+            return@Pressable
         }
-        Row(
-            Modifier
-                .defaultMinSize(if (flush) 0.dp else ControlSize.Small.scaled, ControlSize.Small.scaled)
-                .background(fill, shape)
-                .padding(horizontal = if (flush) Space.xs else Space.xxs, vertical = if (flush) Space.xs else 0.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) { content(hovered) }
+        // The wash hugs the words; the hit area keeps the room all round.
+        Box(
+            Modifier.defaultMinSize(minHeight = ControlSize.Small.scaled).padding(vertical = Space.xs - Space.xxs / 2),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Row(
+                Modifier.background(fill, shape).padding(horizontal = Space.xs, vertical = Space.xxs / 2),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) { content(hovered) }
+        }
     }
 }
 

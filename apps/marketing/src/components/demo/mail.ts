@@ -17,6 +17,14 @@ export interface Person {
   email: string
 }
 
+/** A name in a line of names, and what follows it: ",", " &", " to" or nothing. */
+export interface Named {
+  /** The name, or the address when there is none. */
+  label: string
+  email: string
+  then: string
+}
+
 export interface Message {
   mine: boolean
   text: string
@@ -415,6 +423,12 @@ const time = new Intl.DateTimeFormat("en-US", {
 })
 const day = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" })
 const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short" })
+const fullDay = new Intl.DateTimeFormat("en-US", {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+})
 
 function startOfDay(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate())
@@ -434,6 +448,11 @@ export function shortDate(at: Date, now: Date) {
 export function longDate(at: Date, now: Date) {
   const today = startOfDay(now).getTime() === startOfDay(at).getTime()
   return today ? time.format(at) : `${day.format(at)}, ${time.format(at)}`
+}
+
+/** A message's date in its details: "Sat, Nov 28, 2026 at 5:57 PM". */
+export function fullDate(at: Date) {
+  return `${fullDay.format(at)} at ${time.format(at)}`
 }
 
 /** When snoozed mail comes back: "Thu 8:00 AM" this week, "Sat, Nov 14, 8:00 AM" after. */

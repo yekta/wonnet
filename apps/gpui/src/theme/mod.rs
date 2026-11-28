@@ -159,6 +159,8 @@ pub mod size {
     pub const BANNER_WIDTH: f32 = 400.0;
     /// The body lines up with the sender's name beside the avatar.
     pub const BODY_INDENT: f32 = 46.0;
+    /// The column of a message's details' labels, wide enough for "reply to".
+    pub const DETAIL_LABEL: f32 = 56.0;
     /// A wide window shows the sender clicked beside the thread.
     pub const PANE_FROM: f32 = 1100.0;
     /// The page width from which the open mail can show beside the list.

@@ -185,7 +185,7 @@ extension MailStore {
     }
 
     private func confirmBlock(_ threads: [String]) {
-        let senders = threads.count == 1 ? row(threads[0])?.senders ?? conversation?.from : nil
+        let senders = threads.count == 1 ? row(threads[0])?.senders ?? conversation?.messages.first?.fromName : nil
         let who = senders.map { "Block \($0)?" } ?? "Block these senders?"
         confirmation = Confirmation(
             title: who, message: "New mail from them goes straight to the trash, and so does this.", action: "Block"

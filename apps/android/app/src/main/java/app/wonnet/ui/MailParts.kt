@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.wonnet.core.Address
+import app.wonnet.core.Named
 import app.wonnet.core.ShapeLine
 import app.wonnet.theme.Dims
 import app.wonnet.theme.Icon
@@ -278,6 +280,32 @@ fun FoldedCount(count: Int, onClick: () -> Unit) {
             }
             Text("$count earlier messages", TextStyle.Body, color = if (hovered) Tokens.foreground.color else Tokens.mutedStrongerForeground.color)
             Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+/**
+ * People's names in a line that wraps, each a button that opens the person, with what follows
+ * each (",", " to") muted and kept beside it. `addresses` writes each address after its name, as
+ * a message's details do.
+ */
+@Composable
+fun NameLine(
+    names: List<Named>,
+    modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle.Label,
+    color: Color = Tokens.mutedForeground.color,
+    addresses: Boolean = false,
+    open: (String) -> Unit,
+) {
+    val muted = Tokens.mutedStrongerForeground.color
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(Space.xxs), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
+        for (named in names) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PlainButton({ open(named.email) }, help = named.email, flush = true) { Text(named.label, style, color = color, maxLines = 1) }
+                if (addresses && named.email != named.label) Text(" " + named.email, style, color = muted, maxLines = 1)
+                if (named.then.isNotEmpty()) Text(named.then, style, color = muted)
+            }
         }
     }
 }

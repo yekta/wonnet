@@ -170,10 +170,10 @@ impl Store {
 
     fn confirm_block(&mut self, threads: Vec<String>) {
         let senders = match threads.as_slice() {
-            [only] => self
-                .row(only)
-                .map(|row| row.senders.clone())
-                .or_else(|| self.conversation.as_ref().map(|open| open.from.clone())),
+            [only] => self.row(only).map(|row| row.senders.clone()).or_else(|| {
+                let first = self.conversation.as_ref()?.messages.first()?;
+                Some(first.from_name.clone())
+            }),
             _ => None,
         };
         let title = senders.map(|who| format!("Block {who}?")).unwrap_or_else(|| "Block these senders?".into());

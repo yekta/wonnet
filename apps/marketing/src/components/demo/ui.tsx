@@ -8,6 +8,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
+import type { Named } from "./mail"
 
 /** The apps' components (packages/apple/Sources/MailUI/Shared/Views/UI), drawn with tokens.css. */
 
@@ -98,23 +99,86 @@ export function ActionButton({
   )
 }
 
-/** A button that is only its content (a sender), on a rounded fill when
- * hovered, never under 28px. `flush` gives the fill room all round and pulls it out by as much. */
+/** A button that is only its content (a name), on a rounded fill when hovered, never under
+ * 28px; pressed is hovered. `flush` gives the click room all round and pulls it out by as
+ * much, the fill hugging the words. */
 export function PlainButton({
   flush,
   className,
+  children,
   ...props
 }: { flush?: boolean } & ComponentProps<"button">) {
+  if (!flush) {
+    return (
+      <button
+        type="button"
+        className={cn(
+          "flex min-h-7 min-w-7 items-center justify-center rounded-sm px-1 hover:bg-(--button-hover) active:bg-(--button-hover)",
+          className
+        )}
+        {...props}
+      >
+        {children}
+      </button>
+    )
+  }
   return (
     <button
       type="button"
-      className={cn(
-        "flex min-h-7 items-center justify-center hover:bg-(--button-hover)",
-        flush ? "-m-1.5 rounded-md p-1.5" : "min-w-7 rounded-sm px-1",
-        className
-      )}
+      className="group/plain -m-1.5 flex min-h-7 min-w-0 items-center py-1"
       {...props}
-    />
+    >
+      <span
+        className={cn(
+          "flex min-w-0 items-center rounded-sm px-1.5 py-0.5 group-hover/plain:bg-(--button-hover) group-active/plain:bg-(--button-hover)",
+          className
+        )}
+      >
+        {children}
+      </span>
+    </button>
+  )
+}
+
+/** People's names in a line that wraps as text does, each a button that opens the person, with
+ * what follows each (",", " to") muted. `addresses` writes each address after its name, as a
+ * message's details do. */
+export function NameLine({
+  names,
+  addresses,
+  className,
+  onOpen,
+}: {
+  names: Named[]
+  addresses?: boolean
+  className?: string
+  onOpen: (email: string) => void
+}) {
+  return (
+    <div className={cn("flex flex-wrap gap-1", className)}>
+      {names.map((named, index) => (
+        <span key={index} className="flex min-w-0 items-center">
+          <PlainButton
+            flush
+            title={named.email}
+            onClick={() => onOpen(named.email)}
+            className="min-w-0"
+          >
+            <span className="truncate">{named.label}</span>
+          </PlainButton>
+          {addresses && named.email !== named.label && (
+            <span className="whitespace-pre text-(--muted-stronger-foreground)">
+              {" " + named.email}
+            </span>
+          )}
+          {named.then && (
+            <span className="whitespace-pre text-(--muted-stronger-foreground)">
+              {named.then}
+            </span>
+          )}
+        </span>
+      ))}
+    </div>
   )
 }
 

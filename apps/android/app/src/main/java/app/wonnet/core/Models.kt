@@ -110,12 +110,29 @@ sealed interface ShapeLine {
     }
 }
 
+/** A name in a line of names: the name, else the address; and what follows it, ",", " &", " to" or nothing. */
+data class Named(val label: String, val email: String, val then: String) {
+    companion object {
+        fun read(json: JSON) = Named(json.string("label"), json.string("email"), json.string("then"))
+    }
+}
+
+/** A line of a message's details: "to" and its people, or "date" and its text. */
+data class DetailRow(val label: String, val people: List<Named>, val text: String) {
+    companion object {
+        fun read(json: JSON) = DetailRow(json.string("label"), json.objects("people").map(Named::read), json.string("text"))
+    }
+}
+
 data class MessageItem(
     val id: String,
     val fromName: String,
     val fromEmail: String,
     val initials: String,
+    /** "to Ann Lee, cy@example.com"; it shows or hides `details`. */
     val to: String,
+    /** From, reply to, to, cc and bcc with whole addresses, and the full date. */
+    val details: List<DetailRow>,
     val date: String,
     val snippet: String,
     val unread: Boolean,
@@ -131,9 +148,9 @@ data class MessageItem(
     companion object {
         fun read(json: JSON) = MessageItem(
             json.string("id"), json.string("from_name"), json.string("from_email"), json.string("initials"), json.string("to"),
-            json.string("date"), json.string("snippet"), json.bool("unread"), json.bool("folded"), json.optionalString("html"),
-            json.objects("shape").map(ShapeLine::read), json.bool("failed"), json.bool("blocked_images"), json.bool("designed"),
-            json.objects("attachments").map(Attachment::read),
+            json.objects("details").map(DetailRow::read), json.string("date"), json.string("snippet"), json.bool("unread"),
+            json.bool("folded"), json.optionalString("html"), json.objects("shape").map(ShapeLine::read), json.bool("failed"),
+            json.bool("blocked_images"), json.bool("designed"), json.objects("attachments").map(Attachment::read),
         )
     }
 }
@@ -145,8 +162,8 @@ data class Conversation(
     val accountId: String,
     val color: String,
     val subject: String,
-    val from: String,
-    val to: String,
+    /** Who wrote in the thread and who they wrote to, "Roger Cotes to me@example.com". */
+    val participants: List<Named>,
     val starred: Boolean,
     val unread: Boolean,
     val muted: Boolean,
@@ -160,8 +177,8 @@ data class Conversation(
 ) {
     companion object {
         fun read(json: JSON) = Conversation(
-            json.string("id"), json.string("account_id"), json.string("color"), json.string("subject"), json.string("from"),
-            json.string("to"), json.bool("starred"), json.bool("unread"), json.bool("muted"),
+            json.string("id"), json.string("account_id"), json.string("color"), json.string("subject"),
+            json.objects("participants").map(Named::read), json.bool("starred"), json.bool("unread"), json.bool("muted"),
             json.objects("labels").map { LabelChip(it.string("id"), it.string("name")) }, json.bool("unsubscribe"),
             json.optionalString("draft_id"), json.optionalString("person"), json.objects("messages").map(MessageItem::read),
         )

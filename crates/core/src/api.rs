@@ -625,10 +625,9 @@ pub struct ThreadView {
     pub account_id: String,
     pub color: String,
     pub subject: String,
-    /// Who wrote in the thread, "Roger Cotes".
-    pub from: String,
-    /// Who they wrote to, apart from those who wrote, "me@example.com".
-    pub to: String,
+    /// Who wrote in the thread and who they wrote to, "Roger Cotes to me@example.com", each
+    /// name opening the person.
+    pub participants: Vec<Named>,
     pub starred: bool,
     pub unread: bool,
     pub muted: bool,
@@ -649,8 +648,10 @@ pub struct MessageView {
     pub from_name: String,
     pub from_email: String,
     pub initials: String,
-    /// "to Ann, Bob".
+    /// "to Ann Lee, cy@example.com"; it shows or hides `details`.
     pub to: String,
+    /// From, reply to, to, cc and bcc with whole addresses, and the full date.
+    pub details: Vec<DetailRow>,
     pub date: String,
     pub snippet: String,
     pub unread: bool,
@@ -670,6 +671,23 @@ pub struct MessageView {
     pub designed: bool,
     /// Open one with `OpenAttachment` and its place in this list.
     pub attachments: Vec<Attachment>,
+}
+
+/// A name in a line of names, and what follows it: ",", " &", " to" or nothing.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Named {
+    /// "Roger Cotes"; the address when there is no name.
+    pub label: String,
+    pub email: String,
+    pub then: String,
+}
+
+/// A line of a message's details: "to" and its people, or "date" and its text.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DetailRow {
+    pub label: String,
+    pub people: Vec<Named>,
+    pub text: String,
 }
 
 /// What an `Act` did. `message` is for a toast ("Archived."); `undo` says `Undo` can take it
