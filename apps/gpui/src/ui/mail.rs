@@ -1,6 +1,6 @@
-//! The pieces of mail: a sender's avatar, chips, a message's files, the folded count, the
-//! placeholder of a page on its way, the app's and Google's marks, key caps, the account
-//! colours and the switch.
+//! The pieces of mail: a sender's avatar, a line of names, chips, a message's files, the folded
+//! count, the placeholder of a page on its way, the app's and Google's marks, key caps, the
+//! account colours and the switch.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -10,9 +10,9 @@ use gpui::prelude::*;
 use gpui::{App, ClickEvent, Global, ObjectFit, SharedString, Window, canvas, div, img, px, svg};
 use mail_core::api::Command;
 
-use super::{OnClick, PlainButton, Symbol, Tone, Tooltip, icon, line, line_in, spinner};
+use super::{OnClick, PlainButton, Surface, Symbol, Tone, Tooltip, icon, line, line_in, spinner};
 use crate::core::Core;
-use crate::models::{AvatarReply, ShapeLine};
+use crate::models::{AvatarReply, Named, ShapeLine};
 use crate::theme::*;
 
 /// Senders' pictures from the server, as files on this device; none for who has none.
@@ -87,6 +87,70 @@ impl RenderOnce for Avatar {
             .text_size(px((self.side * 0.4).round()))
             .font_weight(gpui::FontWeight::SEMIBOLD)
             .child(self.initials)
+    }
+}
+
+/// What clicking a name does, given its address.
+pub type OnName = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+
+/// Names in a line that wraps on the thread's card, as who a thread is between: each a button
+/// that opens the person, what follows it (",", " &", " to") kept beside it. With `addresses`, a
+/// name's whole address follows it.
+#[derive(IntoElement)]
+pub struct NameLine {
+    id: SharedString,
+    names: Vec<Named>,
+    style: TextStyle,
+    color: ThemeColor,
+    addresses: bool,
+    on_name: OnName,
+}
+
+impl NameLine {
+    pub fn new(id: impl Into<SharedString>, names: Vec<Named>, on_name: OnName) -> Self {
+        Self { id: id.into(), names, style: TextStyle::Label, color: MUTED_FOREGROUND, addresses: false, on_name }
+    }
+
+    pub fn style(mut self, style: TextStyle, color: ThemeColor) -> Self {
+        self.style = style;
+        self.color = color;
+        self
+    }
+
+    pub fn addresses(mut self) -> Self {
+        self.addresses = true;
+        self
+    }
+}
+
+impl RenderOnce for NameLine {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let items = self.names.into_iter().enumerate().map(|(index, named)| {
+            let whole = named.email != named.label;
+            let address = (self.addresses && whole).then(|| {
+                line_in(named.email.clone(), TextStyle::Caption, MUTED_STRONGER_FOREGROUND, cx).pl(px(space::XXS))
+            });
+            let on_name = self.on_name.clone();
+            let email = named.email.clone();
+            let name = PlainButton::new(
+                SharedString::from(format!("{}-{index}", self.id)),
+                line_in(named.label, self.style, self.color, cx),
+            )
+            .flush()
+            .surface(Surface::PageCard)
+            .when(!self.addresses && whole, |name| name.help(named.email))
+            .on_click(move |_, window, cx| on_name(&email, window, cx));
+            div().min_w_0().flex().items_center().child(name).children(address).when(!named.then.is_empty(), |item| {
+                item.child(
+                    div()
+                        .flex_none()
+                        .text_in(self.style, MUTED_STRONGER_FOREGROUND, cx)
+                        .whitespace_nowrap()
+                        .child(named.then),
+                )
+            })
+        });
+        div().min_w_0().flex().flex_wrap().items_center().gap_x(px(space::XXS)).children(items)
     }
 }
 

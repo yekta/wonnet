@@ -155,7 +155,7 @@ struct ThreadScreen: View {
                     MessageCard(
                         message: message, folded: folded,
                         toggle: { store.toggleFold(message) },
-                        showPerson: { sheetEmail = message.fromEmail },
+                        showPerson: { email in sheetEmail = email },
                         reply: { kind in store.reply(kind, to: conversation.id, message: message.id) },
                         open: { index in open(message, index) },
                         save: { indices in save(message, indices) }
@@ -199,20 +199,12 @@ struct ThreadScreen: View {
         return (ids, starts)
     }
 
-    /// "Roger Cotes to me@example.com", the "to" fainter than the names.
-    private var participants: Text {
-        guard !conversation.to.isEmpty else { return Text(conversation.from) }
-        return Text(conversation.from)
-            + Text(" to ").foregroundStyle(Tokens.mutedStrongerForeground.color)
-            + Text(conversation.to)
-    }
-
     private var header: some View {
         VStack(alignment: .leading, spacing: Space.s + 2) {
             HStack(alignment: .top, spacing: Space.m) {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text(conversation.subject).textStyle(.title).textSelection(.enabled)
-                    participants.textStyle(.label, color: Tokens.mutedForeground.color)
+                    NameLine(names: conversation.participants) { email in sheetEmail = email }
                 }
                 Spacer(minLength: 0)
                 StarButton(starred: conversation.starred) { store.toggleStar(conversation.id) }
@@ -301,7 +293,8 @@ struct ThreadScreen: View {
     }
 }
 
-/// One message of a thread. Its sender opens the person; its files open in Quick Look.
+/// One message of a thread. Its sender opens the person, its "to" line its details, as Gmail's
+/// does; its files open in Quick Look.
 struct MessageCard: View {
     @Environment(MailStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
@@ -309,10 +302,11 @@ struct MessageCard: View {
     let folded: Bool
     /// Folds it to its line, or unfolds it.
     let toggle: () -> Void
-    let showPerson: () -> Void
+    let showPerson: (String) -> Void
     let reply: (ReplyKind) -> Void
     let open: (Int) -> Void
     let save: ([Int]) -> Void
+    @State private var showsDetails = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
@@ -331,6 +325,9 @@ struct MessageCard: View {
                 }
                 .padding(.top, Space.l)
                 .padding(.bottom, folded ? Space.l : 0)
+            }
+            if !folded, showsDetails {
+                details.padding(.leading, bodyIndent)
             }
             if !folded {
                 Group {
@@ -352,21 +349,57 @@ struct MessageCard: View {
         .padding(.bottom, folded ? 0 : Space.l)
     }
 
-    /// Who sent it, their name lit while the line is hovered. Open, it is a button of its own
-    /// that opens the person.
+    /// Who sent it, their name lit while the line is hovered. Open, the avatar and the name open
+    /// the person, the address follows the name, and the "to" line shows the details.
     @ViewBuilder private func sender(hovered: Bool) -> some View {
-        let face = HStack(alignment: .center, spacing: Space.m) {
-            Avatar(initials: message.initials, email: message.fromEmail, size: Theme.messageAvatar)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(message.fromName).textStyle(folded ? .body : .subheading, color: nameColor(hovered: hovered)).lineLimit(1)
-                Text(folded ? message.snippet : message.to).textStyle(.caption).lineLimit(1)
+        let avatar = Avatar(initials: message.initials, email: message.fromEmail, size: Theme.messageAvatar)
+        if folded {
+            HStack(alignment: .center, spacing: Space.m) {
+                avatar
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(message.fromName).textStyle(.body, color: nameColor(hovered: hovered)).lineLimit(1)
+                    Text(message.snippet).textStyle(.caption).lineLimit(1)
+                }
+            }
+        } else {
+            HStack(alignment: .center, spacing: Space.m) {
+                PlainButton(help: message.fromEmail, round: true, flush: true) { showPerson(message.fromEmail) } label: { avatar }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                        PlainButton(help: message.fromEmail, flush: true) { showPerson(message.fromEmail) } label: {
+                            Text(message.fromName).textStyle(.subheading, color: nameColor(hovered: hovered)).lineLimit(1)
+                        }
+                        if message.fromName != message.fromEmail {
+                            Text(message.fromEmail).textStyle(.caption).lineLimit(1)
+                        }
+                    }
+                    PlainButton(help: showsDetails ? "Hide details" : "Show details", flush: true) { showsDetails.toggle() } label: {
+                        HStack(spacing: Space.xxs) {
+                            Text(message.to).textStyle(.caption).lineLimit(1)
+                            Image(showsDetails ? .chevronUp : .chevronDown, size: 12).foregroundStyle(Tokens.mutedStrongerForeground.color)
+                        }
+                    }
+                }
             }
         }
-        if folded {
-            face
-        } else {
-            PlainButton(help: message.fromEmail, flush: true, action: showPerson) { face }
+    }
+
+    /// Who it is from and to with their whole addresses, and when it was sent.
+    private var details: some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.m, verticalSpacing: Space.xxs) {
+            ForEach(message.details, id: \.label) { row in
+                GridRow {
+                    Text(row.label).textStyle(.caption, color: Tokens.mutedStrongerForeground.color).gridColumnAlignment(.trailing)
+                    if row.people.isEmpty {
+                        Text(row.text).textStyle(.caption, color: Tokens.foreground.color).textSelection(.enabled)
+                    } else {
+                        NameLine(names: row.people, style: .caption, color: Tokens.foreground.color, addresses: true, open: showPerson)
+                    }
+                }
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, Space.xs)
     }
 
     private func nameColor(hovered: Bool) -> Color {

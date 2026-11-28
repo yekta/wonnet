@@ -126,7 +126,7 @@ fun MailStore.isMuted(threads: List<String>): Boolean {
 val MailStore.remindsInsteadOfSnoozing: Boolean get() = baseMailbox.split("/").last() == "sent"
 
 private fun MailStore.confirmBlock(threads: List<String>) {
-    val senders = if (threads.size == 1) row(threads[0])?.senders ?: conversation?.from else null
+    val senders = if (threads.size == 1) row(threads[0])?.senders ?: conversation?.messages?.firstOrNull()?.fromName else null
     val who = senders?.let { "Block $it?" } ?: "Block these senders?"
     confirmation = Confirmation(who, "New mail from them goes straight to the trash, and so does this.", "Block") {
         act(Action.Block, threads)

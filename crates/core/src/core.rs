@@ -1129,17 +1129,17 @@ impl Core {
             if page.is_none() && !failed {
                 missing.push(message.id.clone());
             }
-            let shown = |address: &Address| {
-                if me.contains(&address.email) { address.email.clone() } else { address.display().to_string() }
+            let from_name = match me.contains(&message.from.email) {
+                true => message.from.email.clone(),
+                false => message.from.display().to_string(),
             };
-            let to: Vec<String> = message.recipients.to.iter().chain(&message.recipients.cc).map(shown).collect();
-            let from_name = shown(&message.from);
             views.push(MessageView {
                 id: message.id.clone(),
                 from_name,
                 from_email: message.from.email.clone(),
                 initials: message.from.initials(),
-                to: if to.is_empty() { String::new() } else { format!("to {}", to.join(", ")) },
+                to: rows::recipients_line(&message.recipients, &me),
+                details: rows::details(&message.from, &message.recipients, message.date, &now.timezone()),
                 date: dates::long(message.date, &now),
                 snippet: rows::snippet(&message.snippet),
                 unread: message.unread,
@@ -1181,7 +1181,7 @@ impl Core {
                 .find(|address| !me.contains(&address.email))
                 .map(|address| address.email.clone()),
         };
-        let (from, to) = rows::participants(&writers, &recipients, &me);
+        let participants = rows::participants(&writers, &recipients, &me);
         let view = ThreadView {
             id: thread.to_string(),
             account_id: last.account_id.clone(),
@@ -1191,8 +1191,7 @@ impl Core {
                 .map(|message| message.subject.clone())
                 .find(|subject| !subject.is_empty())
                 .unwrap_or_else(|| "(no subject)".into()),
-            from,
-            to,
+            participants,
             starred: messages.iter().any(|message| message.starred),
             unread: messages.iter().any(|message| message.unread),
             muted: self.store.preference(&format!("muted:{thread}")) == Some(json!(true)),

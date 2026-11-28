@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -48,9 +49,8 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.wonnet.core.Action
@@ -80,6 +80,7 @@ import app.wonnet.ui.HeaderBar
 import app.wonnet.ui.IconButton
 import app.wonnet.ui.IconMenu
 import app.wonnet.ui.MenuItem
+import app.wonnet.ui.NameLine
 import app.wonnet.ui.Notice
 import app.wonnet.ui.PageCard
 import app.wonnet.ui.PlainButton
@@ -226,6 +227,7 @@ private fun ThreadPage(store: MailStore, conversation: Conversation, live: Boole
     val places = remember(conversation.id) { mutableStateMapOf<String, Float>() }
     var personEmail by remember { mutableStateOf<String?>(null) }
     var showsTucked by remember(conversation.id) { mutableStateOf(false) }
+    val showsDetails = remember(conversation.id) { mutableStateMapOf<String, Boolean>() }
     val saving = rememberSaving(store)
     val firstUnread = conversation.messages.firstOrNull { it.unread }?.id
 
@@ -271,7 +273,7 @@ private fun ThreadPage(store: MailStore, conversation: Conversation, live: Boole
         ) {
             PageCard(Modifier.widthIn(max = Dims.cardWidth).fillMaxWidth().padding(horizontal = if (beside) Space.l else 0.dp, vertical = Space.s)) {
                 Column(Modifier.padding(horizontal = Dims.cardInset, vertical = Space.xxl)) {
-                    Header(store, conversation)
+                    Header(store, conversation) { personEmail = it }
                     val tucked = tucked(store, conversation, showsTucked)
                     for (message in conversation.messages) {
                         val count = tucked.second[message.id]
@@ -284,7 +286,9 @@ private fun ThreadPage(store: MailStore, conversation: Conversation, live: Boole
                         Box(Modifier.onPlaced { places[message.id] = it.positionInParent().y }) {
                             MessageCard(
                                 store, conversation, message,
-                                showPerson = { personEmail = message.fromEmail },
+                                showsDetails = showsDetails[message.id] == true,
+                                toggleDetails = { showsDetails[message.id] = showsDetails[message.id] != true },
+                                showPerson = { personEmail = it },
                                 open = { index -> scope.launch { open(context, store, message, index) } },
                                 save = { indices -> scope.launch { fetch(store, message, indices)?.let(saving.start) } },
                                 share = { indices -> scope.launch { fetch(store, message, indices)?.let { share(context, it) } } },
@@ -334,20 +338,12 @@ private fun tucked(store: MailStore, conversation: Conversation, shown: Boolean)
 }
 
 @Composable
-private fun Header(store: MailStore, conversation: Conversation) {
+private fun Header(store: MailStore, conversation: Conversation, showPerson: (String) -> Unit) {
     Column(Modifier.padding(bottom = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.s + 2.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 SelectionContainer { Text(conversation.subject.ifEmpty { "(no subject)" }, TextStyle.Title) }
-                val muted = Tokens.mutedStrongerForeground.color
-                val people = buildAnnotatedString {
-                    append(conversation.from)
-                    if (conversation.to.isNotEmpty()) {
-                        withStyle(SpanStyle(color = muted)) { append(" to ") }
-                        append(conversation.to)
-                    }
-                }
-                Text(people, TextStyle.Label, color = Tokens.mutedForeground.color)
+                NameLine(conversation.participants, open = showPerson)
             }
             StarButton(conversation.starred) { store.toggleStar(listOf(conversation.id)) }
         }
@@ -384,13 +380,18 @@ private fun DraftCard(store: MailStore, id: String) {
     }
 }
 
-/** One message of a thread. Its sender opens the person; its files open in the app that takes their kind. */
+/**
+ * One message of a thread. Its sender opens the person, its "to" line its details, as Gmail's
+ * does; its files open in the app that takes their kind.
+ */
 @Composable
 private fun MessageCard(
     store: MailStore,
     conversation: Conversation,
     message: MessageItem,
-    showPerson: () -> Unit,
+    showsDetails: Boolean,
+    toggleDetails: () -> Unit,
+    showPerson: (String) -> Unit,
     open: (Int) -> Unit,
     save: (List<Int>) -> Unit,
     share: (List<Int>) -> Unit,
@@ -404,25 +405,16 @@ private fun MessageCard(
         // A tap on the line of an open message folds it again, as in Gmail; on a folded one, unfolds it.
         Pressable({ store.toggleFold(message) }) { lit ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                // Who sent it, the name lit while the line is. Open, it opens the person.
+                // Who sent it, the name lit while the line is.
                 val nameColor = when {
                     folded -> if (lit) Tokens.foreground else Tokens.mutedStrongerForeground
                     else -> if (lit) Tokens.emphasizedForeground else Tokens.foreground
                 }
-                val sender = @Composable { modifier: Modifier ->
-                    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                        Avatar(message.initials, message.fromEmail, Dims.messageAvatar)
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(message.fromName, if (folded) TextStyle.Body else TextStyle.Subheading, color = nameColor.color, maxLines = 1)
-                            Text(if (folded) message.snippet else message.to, TextStyle.Caption, maxLines = 1)
-                        }
-                    }
-                }
                 Box(Modifier.weight(1f)) {
                     if (folded) {
-                        sender(Modifier)
+                        FoldedSender(message, nameColor.color)
                     } else {
-                        PlainButton(showPerson, help = message.fromEmail, flush = true) { sender(Modifier.weight(1f, fill = false)) }
+                        OpenSender(message, nameColor.color, showsDetails, toggleDetails, showPerson)
                     }
                 }
                 if (message.attachments.isNotEmpty()) Icon(Symbol.Paperclip, 13f, Tokens.mutedStrongerForeground.color)
@@ -445,6 +437,7 @@ private fun MessageCard(
             }
         }
         if (folded) return@Column
+        if (showsDetails) Details(message, showPerson)
         val html = message.html
         when {
             html != null -> MessageWebView(store, message.id, html, message.shape, original)
@@ -452,6 +445,65 @@ private fun MessageCard(
             else -> app.wonnet.ui.BodyPlaceholder(message.shape)
         }
         if (message.attachments.isNotEmpty()) Attachments(store, message, open, save, share)
+    }
+}
+
+/** Who sent a folded message, over its first words. */
+@Composable
+private fun FoldedSender(message: MessageItem, nameColor: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+        Avatar(message.initials, message.fromEmail, Dims.messageAvatar)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(message.fromName, TextStyle.Body, color = nameColor, maxLines = 1)
+            Text(message.snippet, TextStyle.Caption, maxLines = 1)
+        }
+    }
+}
+
+/** Who sent an open message: the avatar and the name open the person, the address follows the name, and the "to" line shows the details. */
+@Composable
+private fun OpenSender(message: MessageItem, nameColor: Color, showsDetails: Boolean, toggleDetails: () -> Unit, showPerson: (String) -> Unit) {
+    val open = { showPerson(message.fromEmail) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+        PlainButton(open, help = message.fromEmail, round = true, flush = true) { Avatar(message.initials, message.fromEmail, Dims.messageAvatar) }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                PlainButton(open, Modifier.alignByBaseline(), help = message.fromEmail, flush = true) {
+                    Text(message.fromName, TextStyle.Subheading, color = nameColor, maxLines = 1)
+                }
+                if (message.fromName != message.fromEmail) {
+                    Text(message.fromEmail, TextStyle.Caption, Modifier.alignByBaseline(), maxLines = 1)
+                }
+            }
+            PlainButton(toggleDetails, help = if (showsDetails) "Hide details" else "Show details", flush = true) {
+                Text(message.to, TextStyle.Caption, Modifier.weight(1f, fill = false), maxLines = 1)
+                Icon(if (showsDetails) Symbol.ChevronUp else Symbol.ChevronDown, 12f, Tokens.mutedStrongerForeground.color, Modifier.padding(start = Space.xxs))
+            }
+        }
+    }
+}
+
+/** Who a message is from and to with their whole addresses, and when it was sent: each label right-aligned in a column as wide as the widest. */
+@Composable
+private fun Details(message: MessageItem, showPerson: (String) -> Unit) {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val labelStyle = TextStyle.Caption.compose(Tokens.mutedStrongerForeground.color)
+    val labelWidth = remember(message.details, labelStyle) {
+        val widest = message.details.maxOfOrNull { measurer.measure(it.label, labelStyle).size.width } ?: 0
+        with(density) { widest.toDp() }
+    }
+    Column(Modifier.padding(vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
+        for (row in message.details) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                Text(row.label, TextStyle.Caption, Modifier.width(labelWidth).alignByBaseline(), maxLines = 1, align = TextAlign.End)
+                if (row.people.isEmpty()) {
+                    Text(row.text, TextStyle.Caption, Modifier.weight(1f).alignByBaseline(), color = Tokens.foreground.color)
+                } else {
+                    NameLine(row.people, Modifier.weight(1f).alignByBaseline(), TextStyle.Caption, Tokens.foreground.color, addresses = true, open = showPerson)
+                }
+            }
+        }
     }
 }
 

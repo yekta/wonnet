@@ -28,6 +28,8 @@ pub struct ThreadPane {
     bodies: HashMap<String, Entity<BodyView>>,
     pane: Option<Entity<PersonView>>,
     shows_tucked: bool,
+    /// The messages whose whole addresses and date show.
+    shows_details: HashSet<String>,
     /// Where each message is on the page, as last drawn, to scroll to.
     positions: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
     shown: Option<String>,
@@ -55,6 +57,7 @@ impl ThreadPane {
             bodies: HashMap::new(),
             pane: None,
             shows_tucked: false,
+            shows_details: HashSet::new(),
             positions: Rc::default(),
             shown: None,
             shown_focus: None,
@@ -82,6 +85,7 @@ impl ThreadPane {
         if self.shown.as_ref() != Some(&open.id) {
             self.shown = Some(open.id.clone());
             self.shows_tucked = false;
+            self.shows_details.clear();
             self.bodies.clear();
             self.positions.borrow_mut().clear();
             self.scroll.set_offset(point(px(0.), px(0.)));
@@ -170,6 +174,19 @@ impl ThreadPane {
         let store = self.store.clone();
         self.pane = Some(cx.new(|cx| PersonView::new(store, email, cx)));
         cx.notify();
+    }
+
+    fn toggle_details(&mut self, message: &str, cx: &mut Context<Self>) {
+        if !self.shows_details.remove(message) {
+            self.shows_details.insert(message.to_string());
+        }
+        cx.notify();
+    }
+
+    /// Opens the person whose address is clicked in a line of names.
+    fn on_name(&self, wide: bool, cx: &mut Context<Self>) -> ui::OnName {
+        let this = cx.entity();
+        Rc::new(move |email, _, cx| this.update(cx, |this, cx| this.show_person(email.to_string(), wide, cx)))
     }
 
     fn open_attachment(&self, message: &str, index: usize, cx: &mut Context<Self>) {
@@ -268,17 +285,10 @@ impl ThreadPane {
         cx.notify();
     }
 
-    fn header(&self, open: &Conversation, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn header(&self, open: &Conversation, wide: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let store = self.store.clone();
         let thread = open.id.clone();
-        let participants = div()
-            .text_in(TextStyle::Label, MUTED_FOREGROUND, cx)
-            .child(open.from.clone())
-            .when(!open.to.is_empty(), |line| {
-                line.child(div().text_color(cx.color(MUTED_STRONGER_FOREGROUND)).child(" to ")).child(open.to.clone())
-            })
-            .flex()
-            .flex_wrap();
+        let participants = ui::NameLine::new("participant", open.participants.clone(), self.on_name(wide, cx));
         let chips: Vec<_> = open
             .labels
             .iter()
@@ -450,38 +460,77 @@ impl ThreadPane {
         });
         let name_style = if folded { TextStyle::Body } else { TextStyle::Subheading };
         let name_color = if folded { MUTED_STRONGER_FOREGROUND } else { FOREGROUND };
-        let under = if folded { message.snippet.clone() } else { message.to.clone() };
-        // The line is clicked as a whole, its name lit on hover. An open message's sender is a
-        // button of its own that opens the person.
+        // The line is clicked as a whole, its name lit on hover. An open message's sender and
+        // avatar are buttons that open the person, its recipients one that shows the details.
         let line_group = SharedString::from(format!("line-{}", message.id));
         let lit = if folded { FOREGROUND } else { EMPHASIZED_FOREGROUND };
-        let sender = div()
-            .min_w_0()
-            .flex()
-            .items_center()
-            .gap(px(space::M))
-            .child(ui::Avatar::new(&message.initials, &message.from_email, size::MESSAGE_AVATAR))
-            .child(
-                div()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(
-                        ui::line_in(message.from_name.clone(), name_style, name_color, cx)
-                            .group_hover(line_group.clone(), |name| name.text_color(cx.color(lit))),
-                    )
-                    .child(ui::line(under, TextStyle::Caption, cx)),
-            );
+        let name = ui::line_in(message.from_name.clone(), name_style, name_color, cx)
+            .group_hover(line_group.clone(), |name| name.text_color(cx.color(lit)));
+        let avatar = ui::Avatar::new(&message.initials, &message.from_email, size::MESSAGE_AVATAR);
+        let shows_details = !folded && self.shows_details.contains(&message.id);
         let sender = if folded {
-            sender.into_any_element()
+            div().min_w_0().flex().items_center().gap(px(space::M)).child(avatar).child(
+                div().min_w_0().flex().flex_col().gap(px(2.)).child(name).child(ui::line(
+                    message.snippet.clone(),
+                    TextStyle::Caption,
+                    cx,
+                )),
+            )
         } else {
-            ui::PlainButton::new(SharedString::from(format!("sender-{}", message.id)), sender)
+            let person = |id: &str, content: gpui::AnyElement| {
+                let show_person = show_person.clone();
+                ui::PlainButton::new(SharedString::from(format!("{id}-{}", message.id)), content)
+                    .flush()
+                    .surface(ui::Surface::PageCard)
+                    .help(message.from_email.clone())
+                    .on_click(show_person)
+            };
+            let address = (message.from_name != message.from_email)
+                .then(|| ui::line_in(message.from_email.clone(), TextStyle::Caption, MUTED_STRONGER_FOREGROUND, cx));
+            let details = {
+                let this = this.clone();
+                let id = message.id.clone();
+                ui::PlainButton::new(
+                    SharedString::from(format!("to-{}", message.id)),
+                    div()
+                        .min_w_0()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::XXS))
+                        .child(ui::line(message.to.clone(), TextStyle::Caption, cx))
+                        .child(
+                            icon(if shows_details { Symbol::ChevronUp } else { Symbol::ChevronDown }, 12.)
+                                .text_color(cx.color(MUTED_STRONGER_FOREGROUND)),
+                        ),
+                )
                 .flush()
                 .surface(ui::Surface::PageCard)
-                .help(message.from_email.clone())
-                .on_click(show_person)
-                .into_any_element()
+                .help(if shows_details { "Hide details" } else { "Show details" })
+                .on_click(move |_, _, cx| this.update(cx, |this, cx| this.toggle_details(&id, cx)))
+            };
+            div()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap(px(space::M))
+                .child(person("avatar", avatar.into_any_element()).round())
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .flex()
+                                .items_center()
+                                .gap(px(space::XS))
+                                .child(person("sender", name.into_any_element()))
+                                .children(address),
+                        )
+                        .child(div().min_w_0().flex().child(details)),
+                )
         };
         let head = div()
             .id(SharedString::from(format!("head-{}", message.id)))
@@ -500,6 +549,7 @@ impl ThreadPane {
             })
             .child(div().text(TextStyle::Caption, cx).whitespace_nowrap().child(message.date.clone()))
             .children(actions);
+        let details = shows_details.then(|| self.details(message, wide, cx));
         let body = (!folded).then(|| {
             let content = if let Some(body) = self.bodies.get(&message.id) {
                 body.clone().into_any_element()
@@ -538,9 +588,47 @@ impl ThreadPane {
                 .left_0()
                 .size_full(),
             )
-            .child(head)
+            .child(div().flex().flex_col().gap(px(space::S)).child(head).children(details))
             .children(body)
             .children(files.map(|files| div().pl(px(size::BODY_INDENT)).child(files)))
+    }
+
+    /// Who a message is from and to with their whole addresses, and its full date, as a table.
+    fn details(&self, message: &MessageItem, wide: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let rows: Vec<_> = message
+            .details
+            .iter()
+            .map(|row| {
+                let value = match row.people.is_empty() {
+                    true => {
+                        div().text_in(TextStyle::Caption, FOREGROUND, cx).child(row.text.clone()).into_any_element()
+                    }
+                    false => ui::NameLine::new(
+                        SharedString::from(format!("detail-{}-{}", message.id, row.label)),
+                        row.people.clone(),
+                        self.on_name(wide, cx),
+                    )
+                    .style(TextStyle::Caption, FOREGROUND)
+                    .addresses()
+                    .into_any_element(),
+                };
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(space::M))
+                    .child(
+                        div()
+                            .w(px(size::DETAIL_LABEL))
+                            .flex_none()
+                            .flex()
+                            .justify_end()
+                            .text(TextStyle::Caption, cx)
+                            .child(row.label.clone()),
+                    )
+                    .child(div().flex_1().min_w_0().child(value))
+            })
+            .collect();
+        div().pl(px(size::BODY_INDENT)).flex().flex_col().gap(px(space::XXS)).children(rows)
     }
 
     /// The files under a message: their count, Save all, and a card each.
@@ -673,7 +761,7 @@ impl Render for ThreadPane {
         let inset = if width >= size::CARD_WIDTH { size::CARD_INSET } else { size::CARD_INSET_NARROW };
         let (tucked, starts) = self.tucked(&open, store);
         let last = open.messages.last().map(|message| message.id.clone());
-        let mut children: Vec<gpui::AnyElement> = vec![self.header(&open, cx).into_any_element()];
+        let mut children: Vec<gpui::AnyElement> = vec![self.header(&open, wide, cx).into_any_element()];
         for message in &open.messages {
             if let Some(count) = starts.get(&message.id) {
                 let this = cx.entity();

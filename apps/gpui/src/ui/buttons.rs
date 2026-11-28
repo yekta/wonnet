@@ -412,8 +412,8 @@ impl RenderOnce for IconButton {
 
 /// A button that is only its content: a star, a sender's name, a word in a toast. `tint` is the
 /// colour it hovers in, as a wash of it; `round` hovers in a circle, for a round face; `flush`
-/// hovers with room all round and is pulled out by it, so its content stands where it would
-/// without it, and gives way to what is beside it.
+/// is clicked with room all round and is pulled out by it, so its content stands where it would
+/// without it, and gives way to what is beside it; its wash hugs the words. Pressed is hovered.
 #[derive(IntoElement)]
 pub struct PlainButton {
     id: SharedString,
@@ -477,27 +477,41 @@ impl RenderOnce for PlainButton {
             None => cx.color(self.surface.hover()),
         };
         let on_click = self.on_click.clone();
-        div()
-            .id(self.id.clone())
-            .flex()
-            .items_center()
-            .justify_center()
-            .min_h(px(size::SMALL))
-            .when(!self.flush, |face| face.px(px(space::XXS)).min_w(px(size::SMALL)))
-            .when(self.flush, |face| face.min_w_0().p(px(space::XS)).m(px(-space::XS)))
-            .when(self.round, |face| face.rounded_full())
-            .when(!self.round && !self.flush, |face| face.rounded(px(radius::SM)))
-            .when(!self.round && self.flush, |face| face.rounded(px(radius::MD)))
-            .cursor_pointer()
-            .hover(move |face| face.bg(fill))
-            .when_some(self.help.clone(), |face, help| face.tooltip(move |_, cx| Tooltip::view(help.clone(), cx)))
+        let group = SharedString::from(format!("plain-{}", self.id));
+        let face = div().id(self.id.clone()).flex().items_center().min_h(px(size::SMALL)).cursor_pointer();
+        // Flush, the wash hugs the words and the hit area keeps the room all round.
+        let face = match self.flush {
+            true => face.group(group.clone()).min_w_0().py(px(space::XS - space::XXS / 2.)).m(px(-space::XS)).child(
+                div()
+                    .id(SharedString::from(format!("{}-wash", self.id)))
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .px(px(space::XS))
+                    .py(px(space::XXS / 2.))
+                    .when(self.round, |wash| wash.rounded_full())
+                    .when(!self.round, |wash| wash.rounded(px(radius::SM)))
+                    .group_hover(group.clone(), move |wash| wash.bg(fill))
+                    .group_active(group, move |wash| wash.bg(fill))
+                    .child(self.content),
+            ),
+            false => face
+                .justify_center()
+                .px(px(space::XXS))
+                .min_w(px(size::SMALL))
+                .when(self.round, |face| face.rounded_full())
+                .when(!self.round, |face| face.rounded(px(radius::SM)))
+                .hover(move |face| face.bg(fill))
+                .active(move |face| face.bg(fill))
+                .child(self.content),
+        };
+        face.when_some(self.help.clone(), |face, help| face.tooltip(move |_, cx| Tooltip::view(help.clone(), cx)))
             .on_click(move |event, window, cx| {
                 cx.stop_propagation();
                 if let Some(on_click) = &on_click {
                     on_click(event, window, cx);
                 }
             })
-            .child(self.content)
     }
 }
 
