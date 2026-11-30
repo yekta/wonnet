@@ -420,18 +420,20 @@ private fun MessageCard(
                 if (message.attachments.isNotEmpty()) Icon(Symbol.Paperclip, 13f, Tokens.mutedStrongerForeground.color)
                 Text(message.date, TextStyle.Caption, maxLines = 1)
                 if (!folded) {
-                    Row(Modifier.offset(x = Dims.buttonGap / 2)) {
+                    val items = listOfNotNull(
+                        MenuItem("Reply", Symbol.Reply) { reply(ReplyKind.Reply) },
+                        MenuItem("Reply all", Symbol.ReplyAll) { reply(ReplyKind.ReplyAll) },
+                        MenuItem("Forward", Symbol.Forward) { reply(ReplyKind.Forward) },
                         if (canShowOriginal) {
-                            IconButton(if (original) Symbol.Moon else Symbol.Sun, if (original) "Show in dark colours" else "Show the original", circled = false, quiet = true) {
+                            MenuItem(if (original) "Show in dark mode" else "Show original colors", if (original) Symbol.Moon else Symbol.Sun, divider = true) {
                                 store.toggleOriginal(message.id)
                             }
-                        }
-                        IconButton(Symbol.Reply, "Reply", circled = false) { reply(ReplyKind.Reply) }
-                        IconMenu(
-                            Symbol.Ellipsis, "More",
-                            listOf(MenuItem("Reply all", Symbol.ReplyAll) { reply(ReplyKind.ReplyAll) }, MenuItem("Forward", Symbol.Forward) { reply(ReplyKind.Forward) }),
-                            circled = false,
-                        )
+                        } else {
+                            null
+                        },
+                    )
+                    Box(Modifier.offset(x = Dims.buttonGap / 2)) {
+                        IconMenu(Symbol.Ellipsis, "More", items, circled = false)
                     }
                 }
             }
