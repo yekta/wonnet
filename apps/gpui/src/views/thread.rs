@@ -417,46 +417,39 @@ impl ThreadPane {
             let forward = reply(ReplyKind::Forward);
             let original_store = store.clone();
             let original_id = message.id.clone();
-            div()
-                .flex()
-                .items_center()
-                .mr(px(-size::BUTTON_GAP / 2.))
-                .when(can_original, |row| {
-                    row.child(
-                        IconButton::new(
-                            SharedString::from(format!("original-{}", message.id)),
-                            if original { Symbol::Moon } else { Symbol::Sun },
-                            if original { "Show in dark colours" } else { "Show the original" },
-                        )
-                        .plain()
-                        .quiet()
-                        .on_card()
-                        .on_click(move |_, _, cx| {
-                            original_store.update(cx, |store, cx| store.toggle_original(&original_id, cx))
-                        }),
-                    )
-                })
-                .child(
-                    IconButton::new(SharedString::from(format!("reply-{}", message.id)), Symbol::Reply, "Reply")
-                        .plain()
-                        .on_card()
-                        .on_click(move |_, window, cx| reply_now(window, cx)),
-                )
-                .child(
-                    IconButton::new(SharedString::from(format!("more-{}", message.id)), Symbol::Ellipsis, "More")
-                        .plain()
-                        .on_card()
-                        .menu(move |_, _| {
-                            let reply_all = reply_all.clone();
-                            let forward = forward.clone();
-                            vec![
-                                MenuEntry::item("Reply all", move |window, cx| reply_all(window, cx))
-                                    .symbol(Symbol::ReplyAll),
-                                MenuEntry::item("Forward", move |window, cx| forward(window, cx))
-                                    .symbol(Symbol::Forward),
-                            ]
-                        }),
-                )
+            div().flex().items_center().mr(px(-size::BUTTON_GAP / 2.)).child(
+                IconButton::new(SharedString::from(format!("more-{}", message.id)), Symbol::Ellipsis, "More")
+                    .plain()
+                    .on_card()
+                    .menu(move |_, _| {
+                        let reply_now = reply_now.clone();
+                        let reply_all = reply_all.clone();
+                        let forward = forward.clone();
+                        let mut entries = vec![
+                            MenuEntry::item("Reply", move |window, cx| reply_now(window, cx)).symbol(Symbol::Reply),
+                            MenuEntry::item("Reply all", move |window, cx| reply_all(window, cx))
+                                .symbol(Symbol::ReplyAll),
+                            MenuEntry::item("Forward", move |window, cx| forward(window, cx)).symbol(Symbol::Forward),
+                        ];
+                        if can_original {
+                            let store = original_store.clone();
+                            let id = original_id.clone();
+                            entries.push(MenuEntry::Separator);
+                            entries.push(
+                                MenuEntry::item(
+                                    if original { "Show in dark mode" } else { "Show original colors" },
+                                    move |_, cx| store.update(cx, |store, cx| store.toggle_original(&id, cx)),
+                                )
+                                .symbol(if original {
+                                    Symbol::Moon
+                                } else {
+                                    Symbol::Sun
+                                }),
+                            );
+                        }
+                        entries
+                    }),
+            )
         });
         let name_style = if folded { TextStyle::Body } else { TextStyle::Subheading };
         let name_color = if folded { MUTED_STRONGER_FOREGROUND } else { FOREGROUND };

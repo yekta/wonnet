@@ -409,19 +409,18 @@ struct MessageCard: View {
 
     /// Answering this message, not only the thread's last: a long thread needn't be scrolled to its end.
     private var actions: some View {
-        HStack(spacing: 0) {
+        IconMenu(symbol: .ellipsis, help: "More", circled: false) {
+            Button { reply(.reply) } label: { Label { Text("Reply") } icon: { Image(.reply, size: 15) } }
+            Button { reply(.replyAll) } label: { Label { Text("Reply all") } icon: { Image(.replyAll, size: 15) } }
+            Button { reply(.forward) } label: { Label { Text("Forward") } icon: { Image(.forward, size: 15) } }
             if canShowOriginal {
-                IconButton(symbol: original ? .moon : .sun, help: original ? "Show in dark colours" : "Show the original", circled: false, quiet: true) {
-                    store.toggleOriginal(message.id)
+                Divider()
+                Button { store.toggleOriginal(message.id) } label: {
+                    Label { Text(original ? "Show in dark mode" : "Show original colors") } icon: { Image(original ? .moon : .sun, size: 15) }
                 }
             }
-            IconButton(symbol: .reply, help: "Reply", circled: false) { reply(.reply) }
-            IconMenu(symbol: .ellipsis, help: "More", circled: false) {
-                Button { reply(.replyAll) } label: { Label { Text("Reply all") } icon: { Image(.replyAll, size: 15) } }
-                Button { reply(.forward) } label: { Label { Text("Forward") } icon: { Image(.forward, size: 15) } }
-            }
         }
-        // The last icon lines up with the card's edge; its hit area reaches past it.
+        // The icon lines up with the card's edge; its hit area reaches past it.
         .padding(.trailing, -Theme.buttonGap / 2)
     }
 
