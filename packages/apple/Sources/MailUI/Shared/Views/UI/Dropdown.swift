@@ -35,6 +35,7 @@ struct Dropdown<Option: Hashable>: View {
             .menuStyle(.button)
             .buttonStyle(.press)
             .menuIndicator(.hidden)
+            .menuTint()
         }
     }
 }

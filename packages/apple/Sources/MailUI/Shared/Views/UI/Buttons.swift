@@ -242,6 +242,7 @@ struct ActionMenu<Content: View>: View {
         .menuStyle(.button)
         .buttonStyle(.press)
         .menuIndicator(.hidden)
+        .menuTint()
         .fixedSize()
         .controlFace(size.height)
     }
@@ -268,6 +269,7 @@ struct ChoiceMenu<Option: Hashable>: View {
         .menuStyle(.button)
         .buttonStyle(.press)
         .menuIndicator(.hidden)
+        .menuTint()
         .fixedSize()
         .controlFace(size.height)
     }
@@ -320,6 +322,7 @@ struct IconMenu<Content: View>: View {
         .menuStyle(.button)
         .buttonStyle(.press)
         .menuIndicator(.hidden)
+        .menuTint()
         .fixedSize()
         .controlFace(size.height)
         .help(help)
@@ -470,5 +473,12 @@ struct StarButton: View {
             Image(starred ? .starFilled : .star, size: size)
                 .foregroundStyle(starred || hovered ? Tokens.star.color : Tokens.mutedStrongerForeground.color)
         }
+    }
+}
+
+extension View {
+    /// A menu's icons and checks in the text's colour, as the system's menus draw them, not the app's tint.
+    func menuTint() -> some View {
+        tint(Tokens.foreground.color)
     }
 }
