@@ -13,7 +13,8 @@ typealias PlatformScrollView = UIScrollView
 /// the offset is applied again each time the content grows, until it fits or the user scrolls.
 /// Content that shrinks under the kept place for a moment (a body measured again before its
 /// images are in) clamps the view to its end; that is not a scroll, and the place is taken up
-/// again once the content is tall enough.
+/// again once the content is tall enough. Once the user clicks, taps, types or scrolls, the view
+/// stays where it is: content they open or fold themselves doesn't move it.
 @MainActor
 final class ScrollKeeper: NSObject {
     private(set) var pending: CGFloat?
@@ -28,7 +29,9 @@ final class ScrollKeeper: NSObject {
     private weak var scroll: PlatformScrollView?
     private var restoring = false
     private var restoreQueued = false
-    #if os(iOS)
+    #if os(macOS)
+    private var monitor: Any?
+    #else
     private var observations: [NSKeyValueObservation] = []
     #endif
 
@@ -50,18 +53,33 @@ final class ScrollKeeper: NSObject {
             center.addObserver(self, selector: #selector(grew), name: NSView.frameDidChangeNotification, object: document)
         }
         center.addObserver(self, selector: #selector(dragged), name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+        if monitor == nil {
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
+                MainActor.assumeIsolated { self?.acted(event) }
+                return event
+            }
+        }
         #else
         observations = [
             scroll.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.moved() } },
             scroll.observe(\.contentSize) { [weak self] _, _ in MainActor.assumeIsolated { self?.grew() } },
         ]
         scroll.panGestureRecognizer.addTarget(self, action: #selector(panned))
+        let touch = UILongPressGestureRecognizer(target: self, action: #selector(touched))
+        touch.minimumPressDuration = 0
+        touch.cancelsTouchesInView = false
+        touch.delaysTouchesEnded = false
+        touch.delegate = self
+        scroll.addGestureRecognizer(touch)
         #endif
         restore()
     }
 
     deinit {
         NotificationCenter.default.removeObserver(self)
+        #if os(macOS)
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        #endif
     }
 
     /// Goes to the top, for a list that now shows another mailbox.
@@ -104,13 +122,24 @@ final class ScrollKeeper: NSObject {
     @objc private func dragged() {
         scrolled()
     }
+
+    /// A click in the view, or a key pressed in its window.
+    private func acted(_ event: NSEvent) {
+        guard let scroll, event.window === scroll.window else { return }
+        guard event.type == .keyDown || scroll.bounds.contains(scroll.convert(event.locationInWindow, from: nil)) else { return }
+        scrolled()
+    }
     #else
     @objc private func panned(_ gesture: UIPanGestureRecognizer) {
         if gesture.state == .began { scrolled() }
     }
+
+    @objc private func touched(_ gesture: UILongPressGestureRecognizer) {
+        if gesture.state == .began { scrolled() }
+    }
     #endif
 
-    /// The user scrolls: wherever the view goes now is where it is left.
+    /// The user acts: wherever the view goes now is where it is left.
     private func scrolled() {
         pending = nil
         lost = false
@@ -244,6 +273,15 @@ final class ScrollFinder: UIView {
         while let current = view, !(current is UIScrollView) { view = current.superview }
         guard let scroll = view as? UIScrollView else { return }
         found?(scroll)
+    }
+}
+#endif
+
+#if os(iOS)
+extension ScrollKeeper: UIGestureRecognizerDelegate {
+    /// A touch is only noted; it still goes to what is under it.
+    nonisolated func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        true
     }
 }
 #endif

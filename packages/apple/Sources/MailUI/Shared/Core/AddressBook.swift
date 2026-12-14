@@ -14,9 +14,11 @@ final class AddressBook {
     @ObservationIgnored private var bridge: CoreBridge?
     @ObservationIgnored private var observer: NSObjectProtocol?
 
-    /// Contacts need the bundle's usage text; a bare `swift run` has none.
+    /// Contacts need the bundle's usage text; a bare `swift run` has none. The demo's made-up
+    /// mail has no use for them.
     private var available: Bool {
         Bundle.main.object(forInfoDictionaryKey: "NSContactsUsageDescription") != nil
+            && !ProcessInfo.processInfo.arguments.contains("--demo")
     }
 
     /// Asks once, when there is mail to put names on, and reads the contacts again whenever they
