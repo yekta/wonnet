@@ -35,10 +35,15 @@ public struct MailMacApp: App {
     }
 }
 
-/// Saves where the app is, then lets it quit: SwiftUI on its own refuses to quit under a sheet.
+/// Quits with the last window. Saves where the app is, then lets it quit: SwiftUI on its own
+/// refuses to quit under a sheet.
 @MainActor
 final class MacDelegate: NSObject, NSApplicationDelegate {
     var store: MailStore?
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        true
+    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let store else { return .terminateNow }

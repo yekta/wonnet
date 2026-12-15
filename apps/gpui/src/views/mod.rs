@@ -91,6 +91,11 @@ impl MailWindow {
         }
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        // The app quits with its window, through the quit that saves where it was left.
+        window.on_window_should_close(cx, |_, cx| {
+            cx.quit();
+            false
+        });
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
         let list = cx.new(|cx| list::ThreadList::new(store.clone(), cx));
         let thread = cx.new(|cx| ThreadPane::new(store.clone(), window, cx));
