@@ -76,14 +76,14 @@ fn window_controls(cx: &App) -> impl IntoElement + use<> {
                 window.prevent_default();
                 cx.stop_propagation();
             })
-            .on_click(move |_, window, _| {
+            .on_click(move |_, window, cx| {
                 if !cfg!(target_os = "linux") {
                     return;
                 }
                 match area {
                     WindowControlArea::Min => window.minimize_window(),
                     WindowControlArea::Max => window.zoom_window(),
-                    _ => window.remove_window(),
+                    _ => cx.quit(),
                 }
             })
             .child(
