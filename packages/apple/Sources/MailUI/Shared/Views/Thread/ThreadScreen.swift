@@ -373,15 +373,25 @@ struct MessageCard: View {
                             Text(message.fromEmail).textStyle(.caption).lineLimit(1)
                         }
                     }
-                    PlainButton(help: showsDetails ? "Hide details" : "Show details", flush: true) { showsDetails.toggle() } label: {
+                    // The same view open and closed, only its chevron turned, so it never moves.
+                    PlainButton(help: showsDetails ? "Hide details" : "Show details", flush: true, action: toggleDetails) {
                         HStack(spacing: Space.xxs) {
                             Text(message.to).textStyle(.caption).lineLimit(1)
-                            Image(showsDetails ? .chevronUp : .chevronDown, size: 12).foregroundStyle(Tokens.mutedStrongerForeground.color)
+                            Image(.chevronDown, size: 12)
+                                .foregroundStyle(Tokens.mutedStrongerForeground.color)
+                                .rotationEffect(.degrees(showsDetails ? 180 : 0))
                         }
                     }
                 }
             }
         }
+    }
+
+    /// Opens or closes the details at once, with nothing animated.
+    private func toggleDetails() {
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { showsDetails.toggle() }
     }
 
     /// Who it is from and to with their whole addresses, and when it was sent.
