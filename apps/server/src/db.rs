@@ -680,7 +680,8 @@ const UPSERT_MESSAGES: &str = "INSERT INTO messages (id, user_id, account_id, pr
          recipients = excluded.recipients, subject = excluded.subject,
          snippet = CASE WHEN EXISTS (SELECT 1 FROM bodies WHERE bodies.message_id = messages.id)
              THEN messages.snippet ELSE excluded.snippet END,
-         date = excluded.date, unread = excluded.unread, starred = excluded.starred, labels = excluded.labels,
+         date = CASE WHEN messages.claimed_date = excluded.date THEN messages.date ELSE excluded.date END,
+         unread = excluded.unread, starred = excluded.starred, labels = excluded.labels,
          attachments = CASE WHEN excluded.attachments = '[]'::jsonb THEN messages.attachments ELSE excluded.attachments END,
          message_id = excluded.message_id, in_reply_to = excluded.in_reply_to,
          \"references\" = excluded.\"references\", bulk = excluded.bulk, unsubscribe = excluded.unsubscribe,
@@ -693,7 +694,8 @@ const UPSERT_MESSAGES: &str = "INSERT INTO messages (id, user_id, account_id, pr
              OR (messages.snippet <> excluded.snippet
                  AND NOT EXISTS (SELECT 1 FROM bodies WHERE bodies.message_id = messages.id))
              OR messages.thread_id <> excluded.thread_id
-             OR messages.date <> excluded.date OR messages.bulk <> excluded.bulk
+             OR (messages.date <> excluded.date AND messages.claimed_date IS DISTINCT FROM excluded.date)
+             OR messages.bulk <> excluded.bulk
              OR messages.unsubscribe IS DISTINCT FROM excluded.unsubscribe)
      RETURNING id, thread_id, from_email, recipients, subject, labels, unread, starred, (xmax = 0) AS inserted";
 
@@ -736,6 +738,33 @@ pub async fn upsert_messages(db: &PgPool, account: &AccountRow, messages: &[Remo
         crate::hub::notify_ops(db, account.id).await;
     }
     Ok(())
+}
+
+/// The account's messages dated in the future, some at a time. A clock a little ahead is let be.
+pub async fn future_messages(db: &PgPool, account_id: Uuid) -> sqlx::Result<Vec<MessageRow>> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {MESSAGE_COLUMNS} FROM messages
+         WHERE account_id = $1 AND NOT deleted AND date > now() + interval '5 minutes' ORDER BY date DESC LIMIT 50"
+    )))
+    .bind(account_id)
+    .fetch_all(db)
+    .await
+}
+
+/// Dates a message by when it arrived, and remembers the date it had so that a sync which brings
+/// that one again leaves it.
+pub async fn correct_date(db: &PgPool, user_id: Uuid, message_id: Uuid, arrived: i64) -> sqlx::Result<()> {
+    let mut tx = UserTx::begin(db, user_id).await?;
+    sqlx::query(
+        "UPDATE messages SET claimed_date = date, date = timestamptz 'epoch' + $2 * interval '1 millisecond',
+             rev = nextval('revs')
+         WHERE id = $1",
+    )
+    .bind(message_id)
+    .bind(arrived)
+    .execute(&mut *tx.tx)
+    .await?;
+    tx.commit().await
 }
 
 /// Labels a provider added to and took from a message, without the rest of it.

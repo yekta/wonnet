@@ -61,6 +61,14 @@ pub fn parse(raw: &[u8]) -> Option<Parsed> {
     Some(Parsed { snippet: snippet(&body), plain: plain(&body), body, attachments })
 }
 
+/// When a message arrived, in milliseconds: the newest hop's date that isn't after `now`, or else
+/// the sender's, or else `now`.
+pub fn arrived(raw: &[u8], now: i64) -> i64 {
+    let Some(message) = MessageParser::default().parse_headers(raw) else { return now };
+    let hops = message.headers().iter().filter_map(|header| header.value().as_received()?.date());
+    hops.chain(message.date().copied()).map(|date| date.to_timestamp() * 1000).find(|date| *date <= now).unwrap_or(now)
+}
+
 /// The start of what the body says: its HTML's text, or else its plain text, on one line.
 pub fn snippet(body: &Body) -> String {
     let words = match (&body.html, &body.text) {
@@ -450,6 +458,22 @@ mod tests {
         assert_eq!(names, ["a.csv", "b.pdf"]);
         assert_eq!(files.iter().map(|file| file.name.as_str()).collect::<Vec<_>>(), names);
         assert_eq!((files[1].mime.as_str(), files[1].bytes.as_slice()), ("application/pdf", b"%PDF".as_slice()));
+    }
+
+    #[test]
+    fn mail_from_the_future_arrived_when_a_server_took_it() {
+        let now = 1_798_785_000_000; // 2027-01-01 06:30 UTC
+        let hop = |date: &str| format!("Received: from a.com by b.com with SMTP id x;\r\n        {date}\r\n");
+        let dated = |hops: &[&str], date: &str| {
+            let hops: String = hops.iter().map(|date| hop(date)).collect();
+            arrived(format!("{hops}Date: {date}\r\nSubject: Hi\r\n\r\nHello").as_bytes(), now)
+        };
+        let (future, thursday, friday) =
+            ("Tue, 05 Jan 2027 03:45:00 +0000", "Thu, 31 Dec 2026 10:00:00 +0000", "Fri, 01 Jan 2027 05:00:00 +0000");
+        assert_eq!(dated(&[friday, thursday], future), 1_798_779_600_000);
+        assert_eq!(dated(&[future, thursday], future), 1_798_711_200_000);
+        assert_eq!(dated(&[], thursday), 1_798_711_200_000);
+        assert_eq!(dated(&[], future), now);
     }
 
     #[test]
