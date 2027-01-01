@@ -360,8 +360,31 @@ async fn delete_ops(state: &AppState, ids: &[i64]) -> sqlx::Result<()> {
 async fn in_bulk(state: &AppState, account_id: Uuid, connection: &Connection) -> anyhow::Result<Option<Synced>> {
     let Some(account) = db::account(&state.db, account_id).await? else { return Ok(None) };
     let filled = connection.fill(state, &account).await?;
+    correct_dates(state, &account, connection).await?;
     prefetch(state, &account, connection).await;
     Ok(filled)
+}
+
+/// Dates the mail the provider has in the future by when it arrived: Gmail can take a message's
+/// date from its sender, and one from next week would stay on top of the inbox until then.
+pub(crate) async fn correct_dates(
+    state: &AppState,
+    account: &AccountRow,
+    connection: &Connection,
+) -> anyhow::Result<()> {
+    for message in db::future_messages(&state.db, account.id).await? {
+        let raw = match connection.raw(&message.provider_id).await {
+            Ok(raw) => raw,
+            Err(error) => {
+                tracing::warn!("couldn't read when a message of {} arrived: {error:#}", account.address);
+                continue;
+            }
+        };
+        let arrived = mime::arrived(&raw, chrono::Utc::now().timestamp_millis());
+        db::correct_date(&state.db, account.user_id, message.id, arrived).await?;
+        tracing::info!("a message of {} dated {} is now dated by when it arrived", account.address, message.date);
+    }
+    Ok(())
 }
 
 async fn prefetch(state: &AppState, account: &AccountRow, connection: &Connection) {

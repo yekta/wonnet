@@ -5,6 +5,7 @@
 mod attachments;
 mod avatars;
 mod changes;
+mod dates;
 mod first_sync;
 mod history;
 mod imap;
@@ -58,6 +59,8 @@ struct FakeGoogle {
     refused_sends: usize,
     /// The messages at Gmail, newest first, each with its label ids.
     mailbox: Vec<(String, Vec<String>)>,
+    /// The dates of messages that don't follow the mailbox's order, by id.
+    dates: HashMap<String, i64>,
     /// The listings asked for: each query and its page token.
     listed: Vec<(String, Option<String>)>,
     /// How many message fetches Gmail refuses next.
@@ -76,7 +79,8 @@ struct FakeGoogle {
 }
 
 /// What every message at the fake Gmail is: a note with a PDF attached.
-pub const RAW_MESSAGE: &str = "From: Cy <cy@example.com>\r\nTo: ann@gmail.com\r\nSubject: Plan\r\n\
+pub const RAW_MESSAGE: &str = "Received: by 10.0.0.1 with SMTP id x; Tue, 14 Nov 2023 22:00:00 +0000\r\n\
+    From: Cy <cy@example.com>\r\nTo: ann@gmail.com\r\nSubject: Plan\r\n\
     Content-Type: multipart/mixed; boundary=\"b\"\r\n\r\n\
     --b\r\nContent-Type: text/plain\r\n\r\nHere it is.\r\n\
     --b\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"plan.pdf\"\r\n\r\n%PDF-1.4\r\n\
@@ -257,6 +261,11 @@ impl Server {
         self.google.lock().unwrap().mailbox = mailbox;
     }
 
+    /// Gmail gives the message this date rather than one that follows its place.
+    pub fn date(&self, id: &str, date: i64) {
+        self.google.lock().unwrap().dates.insert(id.into(), date);
+    }
+
     pub fn listed(&self) -> Vec<(String, Option<String>)> {
         self.google.lock().unwrap().listed.clone()
     }
@@ -345,7 +354,7 @@ async fn fake_google(google: Arc<Mutex<FakeGoogle>>) -> String {
             google.fetched.push(id.clone());
             let index = google.mailbox.iter().position(|(other, _)| *other == id).unwrap_or_default();
             let labels = google.mailbox.get(index).map(|(_, labels)| labels.clone()).unwrap_or_default();
-            let date = 1_700_000_000_000 - index as i64 * 1000;
+            let date = google.dates.get(&id).copied().unwrap_or(1_700_000_000_000 - index as i64 * 1000);
             let payload = json!({ "headers": [{ "name": "From", "value": "Cy <cy@example.com>" }] });
             let metadata = json!({ "id": id, "threadId": id, "labelIds": labels, "internalDate": date.to_string(), "payload": payload });
             (axum::http::StatusCode::OK, Json(metadata))
